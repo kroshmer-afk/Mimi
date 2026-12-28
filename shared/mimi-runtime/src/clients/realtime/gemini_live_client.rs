@@ -512,7 +512,7 @@ impl GeminiLiveClient {
             self.target_language,
             &self.model,
         )
-            .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
+        .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
         let complete_setup = async {
             self.send_text(setup.to_string())
                 .await

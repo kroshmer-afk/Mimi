@@ -926,7 +926,10 @@ fn provider_capabilities_match_transport_constraints() {
         target_languages(gemini_live::LANGUAGE_CODES)
     );
     assert_eq!(gemini.target_languages.len(), 78);
-    assert_eq!(gemini.source_languages, vec![SourceLanguage::Automatic]);
+    assert_eq!(
+        gemini.source_languages,
+        vec![SourceLanguage::Automatic, SourceLanguage::Japanese]
+    );
     assert_eq!(gemini.input_sample_rate_hz, 16_000);
     let xai = ProviderKind::XAIRealtime.capabilities();
     assert_eq!(

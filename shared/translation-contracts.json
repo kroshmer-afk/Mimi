@@ -14655,7 +14655,7 @@
       "provider": "googleGeminiLive",
       "expected": {
         "sourceLanguages": [
-          "auto"
+          "auto", "ja"
         ],
         "targetLanguages": [
           "zh",

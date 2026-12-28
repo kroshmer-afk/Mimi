@@ -37,7 +37,7 @@ pub(super) async fn prepare_replacement(
         client.target_language,
         &client.model,
     )
-        .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
+    .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
     sink.send(Message::Text(setup.to_string().into()))
         .await
         .map_err(|_| GeminiLiveClientError::TransportFailure)?;
