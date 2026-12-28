@@ -138,7 +138,7 @@ const PROVIDER_CAPABILITIES: Readonly<
     translationModes: ["turbo"],
   },
   googleGeminiLive: {
-    sourceLanguages: ["auto"],
+    sourceLanguages: ["auto", "ja"],
     targetLanguages: GEMINI_TRANSLATION_TARGETS,
     translationModes: ["turbo"],
   },

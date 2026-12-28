@@ -247,7 +247,9 @@ impl TranslationClient {
                     configuration.speech_endpoint_override.as_deref(),
                     events,
                 )
-                .map(Self::GeminiLive)
+                .map(|client| {
+                    Self::GeminiLive(client.with_source_language(configuration.source_language))
+                })
                 .map_err(TranslationClientError::Gemini);
             }
             ProviderKind::AzureOpenAIRealtime => {

@@ -1,6 +1,6 @@
 //! Google Gemini Live Translation wire protocol.
 
-use crate::core::models::TargetLanguage;
+use crate::core::models::{SourceLanguage, TargetLanguage};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use thiserror::Error;
@@ -86,6 +86,32 @@ impl GeminiLiveRequestEncoder {
                 }
             }
         }))
+    }
+
+    /// Setup plus translation guidance: Arabic output is written in Iraqi
+    /// dialect, and a chosen Japanese source is announced to the model.
+    pub fn setup_with_guidance(
+        source_language: SourceLanguage,
+        target_language: TargetLanguage,
+        model: &str,
+    ) -> Result<Value, GeminiLiveProtocolError> {
+        let mut setup = Self::setup_for_model(target_language, model)?;
+        let mut guidance = Vec::new();
+        if source_language == SourceLanguage::Japanese {
+            guidance.push("The source speech is Japanese.");
+        }
+        if target_language.raw_value() == "ar" {
+            guidance.push(
+                "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), \
+                 not Modern Standard Arabic. Use Iraqi vocabulary and grammar.",
+            );
+        }
+        // Only newer translation models accept system instructions.
+        if !guidance.is_empty() && !model.contains("3.5-live-translate") {
+            setup["setup"]["systemInstruction"] =
+                json!({ "parts": [{ "text": guidance.join(" ") }] });
+        }
+        Ok(setup)
     }
 
     pub fn audio(pcm_data: &[u8]) -> Result<Value, GeminiLiveProtocolError> {

@@ -304,6 +304,7 @@ pub struct GeminiLiveClient {
     model: String,
     api_key: String,
     target_language: TargetLanguage,
+    source_hint: crate::core::models::SourceLanguage,
     events: ProviderEventSender,
 }
 
@@ -384,6 +385,11 @@ impl GeminiLiveClient {
         Self::with_endpoint_and_model(api_key, target_language, model, events, endpoint)
     }
 
+    pub fn with_source_language(mut self, source: crate::core::models::SourceLanguage) -> Self {
+        self.source_hint = source;
+        self
+    }
+
     #[cfg(test)]
     fn with_endpoint(
         api_key: &str,
@@ -450,6 +456,7 @@ impl GeminiLiveClient {
             model: model.to_owned(),
             api_key: api_key.to_string(),
             target_language,
+            source_hint: crate::core::models::SourceLanguage::Automatic,
             events,
         })
     }
@@ -500,7 +507,11 @@ impl GeminiLiveClient {
         }));
         *self.inner.receive_task.lock().await = Some(task);
 
-        let setup = GeminiLiveRequestEncoder::setup_for_model(self.target_language, &self.model)
+        let setup = GeminiLiveRequestEncoder::setup_with_guidance(
+            self.source_hint,
+            self.target_language,
+            &self.model,
+        )
             .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
         let complete_setup = async {
             self.send_text(setup.to_string())
