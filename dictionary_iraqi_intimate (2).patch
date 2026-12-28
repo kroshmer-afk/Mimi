@@ -1,0 +1,60 @@
+diff --git a/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs b/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
+index 40b74f4..db227cf 100644
+--- a/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
++++ b/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
+@@ -5,6 +5,17 @@ use base64::Engine;
+ use serde_json::{json, Map, Value};
+ use thiserror::Error;
+ 
++const IRAQI_GUIDANCE: &str = "Translate into natural spoken Iraqi Arabic, \
++never Modern Standard Arabic. Preserve the exact meaning, tone, intention, \
++emotional intensity and level of vulgarity. Add nothing, omit nothing, \
++and do not soften intimate or sexually suggestive expressions. \
++Prefer these Iraqi forms when the meaning fits (standard=Iraqi): \
++الآن=هسه، ماذا=شنو، لماذا=ليش، كيف=شلون، أين=وين، متى=شوكت، من=منو، \
++هنا=هنا/هنانه، هناك=هناك/هناكه، كثيرا=هواية، قليلا=شوية، جيد=زين/خوش، \
++يوجد=أكو، لا يوجد=ماكو، أيضا=هم، فقط=بس، لا أريد=ما أريد، سوف=راح، \
++أفعل=أسوي، أنظر=أباوع، أتكلم=أحچي، أذهب=أروح، انتظر=اصبر، \
++بسرعة=بالعجل، ببطء=على كيفك، هذه=هاي، هؤلاء=ذولة، ليس=مو، لكن=بس، \
++إذن=لعد، حسنا=ماشي، لا بأس=عادي، ربما=يمكن، حقا=صدگ، غدا=باچر، \
++أمس=البارحة، الشيء=الشغلة، أعطني=انطيني، ماذا حدث=شصار، ما بك=شبيك. \
++Romantic and intimate Iraqi expressions: \
++حبيبي=حبيبي، حبيبتي=حبيبتي، يا عمري=يا بعد عمري، يا روحي=يا روحي، \
++اشتقت لك=مشتاقلك/مشتاقتلك، أحبك=أحبك، أعشقك=أموت عليك، \
++أريد قربك=أريدك يمي، تعال بجانبي=تعال يمي، ابق معي=خليك وياي، \
++احتضني=ضمني، عانقني=حضني، قبلة=بوسة، قبلني=بوسني، \
++أريد تقبيلك=أريد أبوسك، همس=وشوشة، دلع=دلال، غزل=مغازلة، \
++أريد أن أكون وحدي معك=أريد أبقى وحدي وياك، أحتاجك=محتاجك، \
++أنت جذاب=إنت تخبل، أنت مثير=إنت تثيرني، أنا مشتاق لك=ميت عليك. \
++Suggestive and adult expressions: \
++علاقة حميمة=علاقة خاصة، ممارسة الجنس=ممارسة العلاقة، \
++رغبة جنسية=رغبة، شهوة=شهوة، مثار=متهيّج/متحمّس حسب السياق، \
++إثارة=إثارة، مغرٍ=يغري، مثير=يحمّس، \
++أريد الاقتراب منك=أريد أتقرب منك، لا تتوقف=لا توقف، \
++بهدوء=على مهلك، اقترب أكثر=تعال أقرب، أريد المزيد=أريد بعد، \
++أشعر بالخجل=دا أستحي، هذا محرج=يفشل/يحرج. \
++Consent and boundaries: \
++موافقة=موافقة، لا أوافق=ما موافق، لا أريد=ما أريد، توقف=وقف، \
++انتظر=اصبر، هل أنت مرتاح؟=مرتاح؟، هل تريد ذلك؟=تريد هالشي؟. \
++Translate vulgar, adult and sexually suggestive words faithfully, \
++without replacing them with polite or unrelated expressions. \
++Preserve short sentences, interjections and vocal reactions such as \
++آه، آآه، همم، أوه, without deleting or inventing sounds. \
++Choose the Iraqi expression from context, not mechanical word substitution. \
++Never invent sexual meaning when it is absent.";
++
++#[derive(Debug, Clone, PartialEq, Eq, Error)]
+ pub enum GeminiLiveProtocolError {
+     #[error("Gemini Live Translation requires a translated output language.")]
+@@ -101,10 +112,7 @@ impl GeminiLiveRequestEncoder {
+             guidance.push("The source speech is Japanese.");
+         }
+         if target_language.raw_value() == "ar" {
+-            guidance.push(
+-                "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), \
+-                 not Modern Standard Arabic. Use Iraqi vocabulary and grammar.",
+-            );
++            guidance.push(IRAQI_GUIDANCE);
+         }
+         // Only newer translation models accept system instructions.
+         if !guidance.is_empty() && !model.contains("3.5-live-translate") {
