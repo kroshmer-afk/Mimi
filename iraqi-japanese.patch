@@ -1,0 +1,161 @@
+diff --git a/shared/mimi-runtime/src/clients/realtime/gemini_live_client.rs b/shared/mimi-runtime/src/clients/realtime/gemini_live_client.rs
+index 7802658..e2646d9 100644
+--- a/shared/mimi-runtime/src/clients/realtime/gemini_live_client.rs
++++ b/shared/mimi-runtime/src/clients/realtime/gemini_live_client.rs
+@@ -304,6 +304,7 @@ pub struct GeminiLiveClient {
+     model: String,
+     api_key: String,
+     target_language: TargetLanguage,
++    source_hint: crate::core::models::SourceLanguage,
+     events: ProviderEventSender,
+ }
+ 
+@@ -384,6 +385,11 @@ impl GeminiLiveClient {
+         Self::with_endpoint_and_model(api_key, target_language, model, events, endpoint)
+     }
+ 
++    pub fn with_source_language(mut self, source: crate::core::models::SourceLanguage) -> Self {
++        self.source_hint = source;
++        self
++    }
++
+     #[cfg(test)]
+     fn with_endpoint(
+         api_key: &str,
+@@ -450,6 +456,7 @@ impl GeminiLiveClient {
+             model: model.to_owned(),
+             api_key: api_key.to_string(),
+             target_language,
++            source_hint: crate::core::models::SourceLanguage::Automatic,
+             events,
+         })
+     }
+@@ -500,7 +507,11 @@ impl GeminiLiveClient {
+         }));
+         *self.inner.receive_task.lock().await = Some(task);
+ 
+-        let setup = GeminiLiveRequestEncoder::setup_for_model(self.target_language, &self.model)
++        let setup = GeminiLiveRequestEncoder::setup_with_guidance(
++            self.source_hint,
++            self.target_language,
++            &self.model,
++        )
+             .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
+         let complete_setup = async {
+             self.send_text(setup.to_string())
+diff --git a/shared/mimi-runtime/src/clients/realtime/gemini_live_client/rotation.rs b/shared/mimi-runtime/src/clients/realtime/gemini_live_client/rotation.rs
+index 0f6b8c9..d73ad72 100644
+--- a/shared/mimi-runtime/src/clients/realtime/gemini_live_client/rotation.rs
++++ b/shared/mimi-runtime/src/clients/realtime/gemini_live_client/rotation.rs
+@@ -32,7 +32,11 @@ pub(super) async fn prepare_replacement(
+             .await
+             .map_err(connection_error)?;
+     let (mut sink, mut stream) = socket.split();
+-    let setup = GeminiLiveRequestEncoder::setup_for_model(client.target_language, &client.model)
++    let setup = GeminiLiveRequestEncoder::setup_with_guidance(
++        client.source_hint,
++        client.target_language,
++        &client.model,
++    )
+         .map_err(|_| GeminiLiveClientError::InvalidTargetLanguage)?;
+     sink.send(Message::Text(setup.to_string().into()))
+         .await
+diff --git a/shared/mimi-runtime/src/clients/translation/translation_client.rs b/shared/mimi-runtime/src/clients/translation/translation_client.rs
+index a1f9e81..74d7cdc 100644
+--- a/shared/mimi-runtime/src/clients/translation/translation_client.rs
++++ b/shared/mimi-runtime/src/clients/translation/translation_client.rs
+@@ -247,7 +247,9 @@ impl TranslationClient {
+                     configuration.speech_endpoint_override.as_deref(),
+                     events,
+                 )
+-                .map(Self::GeminiLive)
++                .map(|client| {
++                    Self::GeminiLive(client.with_source_language(configuration.source_language))
++                })
+                 .map_err(TranslationClientError::Gemini);
+             }
+             ProviderKind::AzureOpenAIRealtime => {
+diff --git a/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs b/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
+index 0d719b1..40b74f4 100644
+--- a/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
++++ b/shared/mimi-runtime/src/core/protocols/realtime/gemini_live.rs
+@@ -1,6 +1,6 @@
+ //! Google Gemini Live Translation wire protocol.
+ 
+-use crate::core::models::TargetLanguage;
++use crate::core::models::{SourceLanguage, TargetLanguage};
+ use base64::Engine;
+ use serde_json::{json, Map, Value};
+ use thiserror::Error;
+@@ -88,6 +88,32 @@ impl GeminiLiveRequestEncoder {
+         }))
+     }
+ 
++    /// Setup plus translation guidance: Arabic output is written in Iraqi
++    /// dialect, and a chosen Japanese source is announced to the model.
++    pub fn setup_with_guidance(
++        source_language: SourceLanguage,
++        target_language: TargetLanguage,
++        model: &str,
++    ) -> Result<Value, GeminiLiveProtocolError> {
++        let mut setup = Self::setup_for_model(target_language, model)?;
++        let mut guidance = Vec::new();
++        if source_language == SourceLanguage::Japanese {
++            guidance.push("The source speech is Japanese.");
++        }
++        if target_language.raw_value() == "ar" {
++            guidance.push(
++                "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), \
++                 not Modern Standard Arabic. Use Iraqi vocabulary and grammar.",
++            );
++        }
++        // Only newer translation models accept system instructions.
++        if !guidance.is_empty() && !model.contains("3.5-live-translate") {
++            setup["setup"]["systemInstruction"] =
++                json!({ "parts": [{ "text": guidance.join(" ") }] });
++        }
++        Ok(setup)
++    }
++
+     pub fn audio(pcm_data: &[u8]) -> Result<Value, GeminiLiveProtocolError> {
+         if pcm_data.len() != GeminiLiveEndpoint::AUDIO_FRAME_BYTE_COUNT {
+             return Err(GeminiLiveProtocolError::InvalidAudioFrame {
+diff --git a/shared/mimi-runtime/src/core/services/provider/capabilities.rs b/shared/mimi-runtime/src/core/services/provider/capabilities.rs
+index 5ef0a6e..c864ae2 100644
+--- a/shared/mimi-runtime/src/core/services/provider/capabilities.rs
++++ b/shared/mimi-runtime/src/core/services/provider/capabilities.rs
+@@ -116,7 +116,7 @@ impl ProviderKind {
+                 alibaba_capabilities(TextTranslation::DeepLX, TargetLanguage::SimplifiedChinese)
+             }
+             Self::GoogleGeminiLive => {
+-                catalog_capabilities(&["auto"], gemini_live::LANGUAGE_CODES, 16_000, false)
++                catalog_capabilities(&["auto", "ja"], gemini_live::LANGUAGE_CODES, 16_000, false)
+             }
+             Self::VolcanoEngine => {
+                 let mut capabilities = catalog_capabilities(
+diff --git a/shared/provider-language-catalogs.json b/shared/provider-language-catalogs.json
+index 08ca700..f436367 100644
+--- a/shared/provider-language-catalogs.json
++++ b/shared/provider-language-catalogs.json
+@@ -330,7 +330,7 @@
+   },
+   "googleGeminiLive": {
+     "sourceLanguages": [
+-      "auto"
++      "auto", "ja"
+     ],
+     "targetLanguages": [
+       "zh",
+diff --git a/src/lib/providers/providerCapabilities.ts b/src/lib/providers/providerCapabilities.ts
+index 0bbf0d5..a75e453 100644
+--- a/src/lib/providers/providerCapabilities.ts
++++ b/src/lib/providers/providerCapabilities.ts
+@@ -138,7 +138,7 @@ const PROVIDER_CAPABILITIES: Readonly<
+     translationModes: ["turbo"],
+   },
+   googleGeminiLive: {
+-    sourceLanguages: ["auto"],
++    sourceLanguages: ["auto", "ja"],
+     targetLanguages: GEMINI_TRANSLATION_TARGETS,
+     translationModes: ["turbo"],
+   },
