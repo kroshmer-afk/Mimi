@@ -1,0 +1,59 @@
+diff --git a/android/app/src/main/java/app/yuxino/mimi/android/capture/CaptureLane.kt b/android/app/src/main/java/app/yuxino/mimi/android/capture/CaptureLane.kt
+index fb8b404..b7032ad 100644
+--- a/android/app/src/main/java/app/yuxino/mimi/android/capture/CaptureLane.kt
++++ b/android/app/src/main/java/app/yuxino/mimi/android/capture/CaptureLane.kt
+@@ -15,6 +15,7 @@ import android.os.SystemClock
+ import android.util.Log
+ import androidx.annotation.RequiresPermission
+ import app.yuxino.mimi.android.provider.ProviderEngine
++import app.yuxino.mimi.android.resample.QuietBoost
+ import app.yuxino.mimi.android.resample.StreamResampler
+ import java.util.concurrent.atomic.AtomicBoolean
+ import java.util.concurrent.atomic.AtomicReference
+@@ -88,6 +89,7 @@ internal class CaptureLane(
+     fun start(onAudioSubmitted: (ByteArray) -> Unit, onFailure: () -> Unit) {
+         val record = checkNotNull(record)
+         val resampler = StreamResampler(CAPTURE_RATE_HZ, engine.sampleRateHz, source.channels)
++        val boost = if (source != CaptureSource.MICROPHONE) QuietBoost() else null
+         val floatBuffer = if (source == CaptureSource.SYSTEM) {
+             FloatArray(CAPTURE_RATE_HZ / 10 * source.channels)
+         } else null
+@@ -120,7 +122,7 @@ internal class CaptureLane(
+                     if (read == 0) continue
+                     val samples = floatBuffer?.copyOf(read)
+                         ?: FloatArray(read) { checkNotNull(shortBuffer)[it] / 32768f }
+-                    val pcm = resampler.push(samples)
++                    val pcm = resampler.push(boost?.apply(samples) ?: samples)
+                     sessionHealth.observe(pcm, SystemClock.elapsedRealtime())
+                     if (capturing.get() && pcm.isNotEmpty()) {
+                         engine.sendAudio(pcm)
+diff --git a/android/app/src/main/java/app/yuxino/mimi/android/resample/QuietBoost.kt b/android/app/src/main/java/app/yuxino/mimi/android/resample/QuietBoost.kt
+new file mode 100644
+index 0000000..a697cd9
+--- /dev/null
++++ b/android/app/src/main/java/app/yuxino/mimi/android/resample/QuietBoost.kt
+@@ -0,0 +1,24 @@
++package app.yuxino.mimi.android.resample
++
++/**
++ * Raises quiet playback audio before recognition. Gain drops at once for loud
++ * audio, rises gradually for quiet audio, and leaves near-silence untouched.
++ */
++class QuietBoost {
++    private var gain = 1f
++
++    fun apply(samples: FloatArray): FloatArray {
++        var peak = 0f
++        for (sample in samples) peak = maxOf(peak, kotlin.math.abs(sample))
++        val wanted = if (peak < SILENCE) 1f else (TARGET_PEAK / peak).coerceIn(1f, MAX_GAIN)
++        gain = if (wanted < gain) wanted else gain + (wanted - gain) * RISE
++        return FloatArray(samples.size) { (samples[it] * gain).coerceIn(-1f, 1f) }
++    }
++
++    private companion object {
++        const val SILENCE = 0.002f
++        const val TARGET_PEAK = 0.5f
++        const val MAX_GAIN = 8f
++        const val RISE = 0.3f
++    }
++}
