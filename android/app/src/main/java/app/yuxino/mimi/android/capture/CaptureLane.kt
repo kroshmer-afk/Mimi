@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresPermission
 import app.yuxino.mimi.android.provider.ProviderEngine
+import app.yuxino.mimi.android.resample.QuietBoost
 import app.yuxino.mimi.android.resample.StreamResampler
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -88,6 +89,7 @@ internal class CaptureLane(
     fun start(onAudioSubmitted: (ByteArray) -> Unit, onFailure: () -> Unit) {
         val record = checkNotNull(record)
         val resampler = StreamResampler(CAPTURE_RATE_HZ, engine.sampleRateHz, source.channels)
+        val boost = if (source != CaptureSource.MICROPHONE) QuietBoost() else null
         val floatBuffer = if (source == CaptureSource.SYSTEM) {
             FloatArray(CAPTURE_RATE_HZ / 10 * source.channels)
         } else null
@@ -120,7 +122,7 @@ internal class CaptureLane(
                     if (read == 0) continue
                     val samples = floatBuffer?.copyOf(read)
                         ?: FloatArray(read) { checkNotNull(shortBuffer)[it] / 32768f }
-                    val pcm = resampler.push(samples)
+                    val pcm = resampler.push(boost?.apply(samples) ?: samples)
                     sessionHealth.observe(pcm, SystemClock.elapsedRealtime())
                     if (capturing.get() && pcm.isNotEmpty()) {
                         engine.sendAudio(pcm)
