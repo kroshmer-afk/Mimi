@@ -102,7 +102,7 @@ impl GeminiLiveRequestEncoder {
         }
         if target_language.raw_value() == "ar" {
             guidance.push(
-                "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), \
+                "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), borrowing Gulf Arabic wording only when it sounds clearer and staying consistent, \
                  not Modern Standard Arabic. Use Iraqi vocabulary and grammar.",
             );
         }
