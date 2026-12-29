@@ -330,7 +330,7 @@
   },
   "googleGeminiLive": {
     "sourceLanguages": [
-      "auto", "ja"
+      "auto", "ja", "zh"
     ],
     "targetLanguages": [
       "zh",

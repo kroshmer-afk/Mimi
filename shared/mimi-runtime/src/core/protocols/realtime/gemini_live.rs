@@ -100,6 +100,9 @@ impl GeminiLiveRequestEncoder {
         if source_language == SourceLanguage::Japanese {
             guidance.push("The source speech is Japanese.");
         }
+        if source_language == SourceLanguage::Chinese {
+            guidance.push("The source speech is Chinese.");
+        }
         if target_language.raw_value() == "ar" {
             guidance.push(
                 "Translate into natural spoken Iraqi Arabic (Iraqi colloquial dialect), borrowing Gulf Arabic wording only when it sounds clearer and staying consistent, \

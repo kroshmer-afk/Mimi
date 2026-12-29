@@ -116,7 +116,12 @@ impl ProviderKind {
                 alibaba_capabilities(TextTranslation::DeepLX, TargetLanguage::SimplifiedChinese)
             }
             Self::GoogleGeminiLive => {
-                catalog_capabilities(&["auto", "ja"], gemini_live::LANGUAGE_CODES, 16_000, false)
+                catalog_capabilities(
+                    &["auto", "ja", "zh"],
+                    gemini_live::LANGUAGE_CODES,
+                    16_000,
+                    false,
+                )
             }
             Self::VolcanoEngine => {
                 let mut capabilities = catalog_capabilities(
