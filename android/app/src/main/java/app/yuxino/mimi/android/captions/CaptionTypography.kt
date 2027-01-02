@@ -14,7 +14,11 @@ internal object CaptionTypography {
         // bilingual original is a quieter reference, as on desktop.
         source.textSize = (if (originalOnly) size.toFloat() else size * 0.9f).coerceAtLeast(12f)
         translation.textSize = size.toFloat()
-        translation.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val subtitleFont = runCatching {
+            Typeface.createFromAsset(translation.context.assets, "fonts/IBMPlexSansArabic-Medium.ttf")
+        }.getOrDefault(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+        translation.typeface = subtitleFont
+        source.typeface = subtitleFont
         for (view in listOf(source, translation)) {
             val density = view.resources.displayMetrics.density
             view.setLineSpacing(2f * density, 1f)
